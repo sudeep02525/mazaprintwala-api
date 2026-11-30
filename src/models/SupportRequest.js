@@ -14,6 +14,12 @@ const supportRequestSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    priority: {
+      type: String,
+      enum: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'],
+      default: 'MEDIUM',
+    },
+    adminNotes: { type: String, default: null },
     message: {
       type: String,
       required: true,

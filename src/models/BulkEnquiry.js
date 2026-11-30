@@ -17,6 +17,7 @@ const bulkEnquirySchema = new mongoose.Schema(
     companyName: {
       type: String,
     },
+    quoteAmount: { type: Number, default: null },
     productType: {
       type: String,
       required: true,

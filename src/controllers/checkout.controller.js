@@ -17,6 +17,22 @@ import { resolveSession, validateAndPriceItem, recalculateCartTotal } from './ca
 /**
  * Helper to revalidate cart items against server authoritative pricing and schema rules
  */
+/**
+ * The single free-delivery rule. selectDeliveryRule and revalidateCartAndDraft
+ * each had their own copy and disagreed: one honoured the store-wide threshold,
+ * the other did not, so a free delivery was re-charged at prepare-payment.
+ */
+const resolveDeliveryCharge = async (rule, subtotal) => {
+  if (!rule) return 0;
+  let threshold = rule.freeDeliveryThreshold;
+  if (threshold === undefined || threshold === null) {
+    const storeSettings = await Settings.findOne({ key: 'store' }).lean();
+    threshold = storeSettings?.freeShippingThreshold;
+  }
+  if (threshold && subtotal >= threshold) return 0;
+  return rule.charge || 0;
+};
+
 const revalidateCartAndDraft = async (cart, draft) => {
   let priceChanged = false;
   let invalidCart = false;
@@ -121,15 +137,10 @@ const revalidateCartAndDraft = async (cart, draft) => {
   if (draft.selectedDeliveryRule) {
     const rule = await DeliveryRule.findById(draft.selectedDeliveryRule);
     if (rule && rule.isActive) {
-      if (
-        rule.freeDeliveryThreshold &&
-        draft.authoritativeSubtotal >= rule.freeDeliveryThreshold
-      ) {
-        draft.deliveryCharge = 0;
-      } else {
-        draft.deliveryCharge = rule.charge || 0;
+      draft.deliveryCharge = await resolveDeliveryCharge(rule, draft.authoritativeSubtotal);
+      if (draft.deliveryMethodSnapshot) {
+        draft.deliveryMethodSnapshot.charge = draft.deliveryCharge;
       }
-      draft.deliveryMethodSnapshot.charge = draft.deliveryCharge;
     }
   }
 
@@ -446,15 +457,8 @@ export const selectDeliveryRule = async (req, res, next) => {
       return sendError(res, STATUS_CODES.BAD_REQUEST, 'Selected delivery method is not serviceable for your PIN code.');
     }
 
-    // Server-Authoritative Charge Calculation
-    let charge = rule.charge || 0;
-    const storeSettings = await Settings.findOne({ key: 'store' }).lean();
-    const effectiveFreeThreshold = (rule.freeDeliveryThreshold !== undefined && rule.freeDeliveryThreshold !== null)
-      ? rule.freeDeliveryThreshold
-      : storeSettings?.freeShippingThreshold;
-    if (effectiveFreeThreshold && draft.authoritativeSubtotal >= effectiveFreeThreshold) {
-      charge = 0;
-    }
+    // Server-Authoritative Charge Calculation (one resolver, same as revalidation)
+    const charge = await resolveDeliveryCharge(rule, draft.authoritativeSubtotal);
 
     draft.selectedDeliveryRule = rule._id;
     draft.deliveryCharge = charge;
@@ -628,11 +632,10 @@ export const reviewAndPreparePayment = async (req, res, next) => {
       ]);
       createdOrder = orderResults[0];
 
-      // Clear customer Cart so items don't linger
-      const targetCartId = draft.cart || cart._id;
-      if (targetCartId) {
-        await Cart.findOneAndUpdate({ _id: targetCartId }, { $set: { items: [], cartTotal: 0 } });
-      }
+      // The cart is NOT cleared here. Order creation happens before any money
+      // moves, so clearing it now left a failed or abandoned payment with nothing
+      // to retry - both /checkout/init and prepare-payment then answered "cart is
+      // empty". finalizeOrder clears it once the payment is confirmed.
 
       // Live Socket Event to Admin Dashboard (support both hyphen and underscore conventions)
       const liveOrderPayload = {

@@ -203,7 +203,13 @@ export const finalizeOrder = async (attemptId, verificationMetadata = {}) => {
       discountAmount: draft.discountAmount || 0,
       taxCalculationStatus: draft.taxCalculationStatus,
       taxAmount: draft.taxAmount,
-      finalPayableAmount: draft.finalTotalAmount,
+      // The amount the gateway captured wins. The draft stays editable after the
+      // Razorpay order is created, so copying draft.finalTotalAmount could book a
+      // different number from the money that actually moved.
+      finalPayableAmount:
+        attempt.amountRupees !== undefined && attempt.amountRupees !== null
+          ? attempt.amountRupees
+          : draft.finalTotalAmount,
       currency: draft.currency || 'INR',
       paymentStatus: PAYMENT_STATUS.PAID,
       fulfilmentStatus: FULFILMENT_STATUS.ORDER_RECEIVED,

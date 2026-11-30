@@ -49,13 +49,13 @@ export const getDashboardStats = async (req, res, next) => {
       Order.find().sort({ createdAt: -1 }).limit(8).populate('user', 'name email'),
       Order.countDocuments({ createdAt: { $gte: startOfToday } }),
       Order.countDocuments({ 'items.artworkStatus': 'PENDING_REVIEW' }),
-      Order.find({ paymentStatus: { $in: ['PAID', 'PENDING'] } }),
-      Order.find({ createdAt: { $gte: startOfToday }, paymentStatus: { $in: ['PAID', 'PENDING'] } }),
-      Order.find({ createdAt: { $gte: startOfMonth }, paymentStatus: { $in: ['PAID', 'PENDING'] } }),
+      Order.find({ paymentStatus: { $in: ['PAID', 'PARTIALLY_REFUNDED'] } }),
+      Order.find({ createdAt: { $gte: startOfToday }, paymentStatus: { $in: ['PAID', 'PARTIALLY_REFUNDED'] } }),
+      Order.find({ createdAt: { $gte: startOfMonth }, paymentStatus: { $in: ['PAID', 'PARTIALLY_REFUNDED'] } }),
       Order.countDocuments({ createdAt: { $gte: sevenDaysAgo } }),
       Order.countDocuments({ createdAt: { $gte: fourteenDaysAgo, $lt: sevenDaysAgo } }),
-      Order.find({ createdAt: { $gte: sevenDaysAgo }, paymentStatus: { $in: ['PAID', 'PENDING'] } }),
-      Order.find({ createdAt: { $gte: fourteenDaysAgo, $lt: sevenDaysAgo }, paymentStatus: { $in: ['PAID', 'PENDING'] } }),
+      Order.find({ createdAt: { $gte: sevenDaysAgo }, paymentStatus: { $in: ['PAID', 'PARTIALLY_REFUNDED'] } }),
+      Order.find({ createdAt: { $gte: fourteenDaysAgo, $lt: sevenDaysAgo }, paymentStatus: { $in: ['PAID', 'PARTIALLY_REFUNDED'] } }),
       User.countDocuments({ role: 'USER', createdAt: { $gte: sevenDaysAgo } }),
       User.countDocuments({ role: 'USER', createdAt: { $gte: fourteenDaysAgo, $lt: sevenDaysAgo } }),
       Product.countDocuments({
@@ -364,7 +364,8 @@ export const getReportsAdmin = async (req, res, next) => {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
     const dailySales = await Order.aggregate([
-      { $match: { createdAt: { $gte: thirtyDaysAgo } } },
+      // Revenue here too, not every order: unpaid checkouts must not appear as sales.
+      { $match: { createdAt: { $gte: thirtyDaysAgo }, paymentStatus: { $in: ['PAID', 'PARTIALLY_REFUNDED'] } } },
       {
         $group: {
           _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },

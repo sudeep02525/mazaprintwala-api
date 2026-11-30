@@ -43,11 +43,17 @@ export const getAdminBulkEnquiries = async (req, res, next) => {
 export const updateBulkEnquiryStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { status, adminNotes } = req.body;
+    const { status, adminNotes, quoteAmount } = req.body;
 
     const enquiry = await BulkEnquiry.findByIdAndUpdate(
       id,
-      { ...(status && { status }), ...(adminNotes !== undefined && { adminNotes }) },
+      {
+        ...(status && { status }),
+        ...(adminNotes !== undefined && { adminNotes }),
+        ...(quoteAmount !== undefined && {
+          quoteAmount: quoteAmount === null || quoteAmount === '' ? null : Number(quoteAmount),
+        }),
+      },
       { new: true }
     );
 
@@ -95,9 +101,13 @@ export const getAdminSupportRequests = async (req, res, next) => {
 export const updateSupportRequestStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { status } = req.body;
+    const { status, priority, adminNotes } = req.body;
 
-    const ticket = await SupportRequest.findByIdAndUpdate(id, { status }, { new: true });
+    const updates = { status };
+    if (priority !== undefined) updates.priority = priority;
+    if (adminNotes !== undefined) updates.adminNotes = adminNotes;
+
+    const ticket = await SupportRequest.findByIdAndUpdate(id, updates, { new: true });
     if (!ticket) return sendError(res, STATUS_CODES.NOT_FOUND, 'Support ticket not found.');
     return sendSuccess(res, STATUS_CODES.OK, 'Support ticket updated', { ticket });
   } catch (error) {
