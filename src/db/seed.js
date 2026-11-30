@@ -745,12 +745,14 @@ const seedDatabase = async () => {
         isDemoData: false,
       },
       {
-        name: 'Same-Day Priority Print Express (Mumbai Zone)',
+        // Same-day is not a separate service: it is the Express tier for
+        // Mumbai PIN codes. Kept in sync with deliveryDefaults.service.js.
+        name: 'Express - Same Day (Mumbai)',
         pinCodePrefixes: ['400'],
-        deliveryMethod: 'SAME_DAY',
+        deliveryMethod: 'EXPRESS',
         charge: 299,
         freeDeliveryThreshold: 5000,
-        estimatedDaysMin: 1,
+        estimatedDaysMin: 0,
         estimatedDaysMax: 1,
         isActive: true,
         isDemoData: false,
