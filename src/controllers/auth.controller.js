@@ -25,12 +25,13 @@ export const register = async (req, res, next) => {
       return sendError(res, STATUS_CODES.BAD_REQUEST, 'Please provide name, email, and password');
     }
 
-    const existingUser = await User.findOne({ email });
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return sendError(res, STATUS_CODES.CONFLICT, 'Email already registered');
     }
 
-    const user = await User.create({ name, email, password, phone });
+    const user = await User.create({ name, email: normalizedEmail, password, phone });
     const accessToken = generateAccessToken(user);
     const refreshToken = generateRefreshToken(user);
 
@@ -75,7 +76,8 @@ export const login = async (req, res, next) => {
       return sendError(res, STATUS_CODES.BAD_REQUEST, 'Please provide email and password');
     }
 
-    const user = await User.findOne({ email }).select('+password');
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail }).select('+password');
     if (!user || !(await user.comparePassword(password))) {
       return sendError(res, STATUS_CODES.UNAUTHORIZED, ERROR_MESSAGES.INVALID_CREDENTIALS);
     }
