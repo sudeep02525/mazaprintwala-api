@@ -100,6 +100,12 @@ export const finalizeOrder = async (attemptId, verificationMetadata = {}) => {
         existingOrderByRef.paymentStatus = PAYMENT_STATUS.PAID;
         existingOrderByRef.paymentMethod = attempt.paymentProvider || 'RAZORPAY';
         existingOrderByRef.paymentAttemptId = attempt._id;
+
+        // The order was snapshotted from the draft at prepare-payment, and the draft
+        // stays editable until the money moves. Record what was actually captured.
+        if (attempt.amountRupees !== undefined && attempt.amountRupees !== null) {
+          existingOrderByRef.finalPayableAmount = attempt.amountRupees;
+        }
         existingOrderByRef.statusHistory.push({
           previousStatus: existingOrderByRef.fulfilmentStatus,
           newStatus: existingOrderByRef.fulfilmentStatus,
@@ -138,6 +144,34 @@ export const finalizeOrder = async (attemptId, verificationMetadata = {}) => {
         emailService.sendOrderConfirmationEmail(existingOrderByRef).catch((err) => {
           console.error('[OrderFinalisation] Failed to send order confirmation email:', err.message);
         });
+
+        // The cart is emptied here, once the payment is confirmed. Every real
+        // payment lands in this branch (prepare-payment pre-creates the order), so
+        // leaving this to the create branch kept the cart full and the same items
+        // could be bought twice.
+        try {
+          const draftForCart = attempt.checkoutDraftId
+            ? await CheckoutDraft.findById(attempt.checkoutDraftId).select('cart').lean()
+            : null;
+          const cartId = draftForCart?.cart;
+          if (cartId) {
+            await Cart.findOneAndUpdate({ _id: cartId }, { $set: { items: [], cartTotal: 0 } }, opt());
+          }
+        } catch (cartErr) {
+          console.error('[OrderFinalisation] Could not clear the cart:', cartErr.message);
+        }
+
+        // Count the coupon once, on the branch that actually runs.
+        try {
+          const draftForCoupon = attempt.checkoutDraftId
+            ? await CheckoutDraft.findById(attempt.checkoutDraftId).select('couponCode').lean()
+            : null;
+          if (draftForCoupon?.couponCode) {
+            await Coupon.updateOne({ code: draftForCoupon.couponCode }, { $inc: { usedCount: 1 } }, opt());
+          }
+        } catch (couponErr) {
+          console.error('[OrderFinalisation] Could not increment coupon usage:', couponErr.message);
+        }
       }
 
       if (useTransaction) {

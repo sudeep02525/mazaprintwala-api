@@ -109,6 +109,18 @@ export const verifyRazorpayPayment = async (req, res, next) => {
       return sendError(res, STATUS_CODES.NOT_FOUND, 'Payment attempt not found.');
     }
 
+    // The signature only proves that *some* Razorpay order was paid. Bind it to
+    // this attempt, or a paid Rs 1 order could finalise a Rs 50,000 one.
+    if (attempt.paymentProvider !== 'RAZORPAY') {
+      return sendError(res, STATUS_CODES.BAD_REQUEST, 'This payment attempt is not a Razorpay attempt.');
+    }
+    if (!attempt.providerOrderId || attempt.providerOrderId !== razorpay_order_id) {
+      return sendError(res, STATUS_CODES.BAD_REQUEST, 'Payment does not belong to this checkout.');
+    }
+    if (attempt.status === 'SUCCESS' || attempt.status === 'REFUNDED') {
+      return sendError(res, STATUS_CODES.BAD_REQUEST, 'This payment has already been finalised.');
+    }
+
     // Verify HMAC SHA256 Signature
     const secret = process.env.RAZORPAY_KEY_SECRET;
     if (!secret) {
@@ -119,7 +131,10 @@ export const verifyRazorpayPayment = async (req, res, next) => {
     const expectedSignature = crypto.createHmac('sha256', secret).update(body).digest('hex');
 
     if (expectedSignature !== razorpay_signature) {
-      attempt.status = 'FAILED';
+      // Do not mark FAILED: the money may already be captured, and FAILED attempts
+      // are never reconciled. Park it for review instead.
+      attempt.status = 'SUCCESS_PENDING_ORDER';
+      attempt.failureReason = 'signature_mismatch';
       await attempt.save();
       return sendError(res, STATUS_CODES.BAD_REQUEST, 'Razorpay payment signature verification failed.');
     }
@@ -209,7 +224,7 @@ export const confirmPaymentDemo = async (req, res, next) => {
     }
 
     const { sessionId } = resolveSession(req, res);
-    const { attemptId, verificationMethod = 'TEST_DEMO' } = req.body;
+    const { attemptId } = req.body;
 
     if (!attemptId) {
       return sendError(res, STATUS_CODES.BAD_REQUEST, 'attemptId is required.');
@@ -219,6 +234,14 @@ export const confirmPaymentDemo = async (req, res, next) => {
     if (!attempt) {
       return sendError(res, STATUS_CODES.NOT_FOUND, 'Payment attempt not found.');
     }
+
+    // Only a demo attempt may be confirmed this way. Without this check a real
+    // Razorpay attempt could be marked PAID with no money captured, and the audit
+    // trail would record whatever verificationMethod the caller chose.
+    if (attempt.paymentProvider !== 'TEST_DEMO') {
+      return sendError(res, STATUS_CODES.BAD_REQUEST, 'Only test payments can be confirmed here.');
+    }
+    const verificationMethod = 'TEST_DEMO';
 
     // Verify ownership
     const isOwnerUser = req.user && attempt.user && attempt.user.toString() === req.user._id.toString();
