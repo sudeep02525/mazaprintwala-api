@@ -239,6 +239,7 @@ export const finalizeOrder = async (attemptId, verificationMetadata = {}) => {
     await attempt.save(opt());
 
     // 7. Consume CheckoutDraft
+    draft.orderId = createdOrder._id;
     draft.status = 'CONSUMED';
     await draft.save(opt());
 

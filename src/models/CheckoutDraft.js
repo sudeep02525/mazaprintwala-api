@@ -179,6 +179,7 @@ const checkoutDraftSchema = new mongoose.Schema(
         'ABORTED_PRICE_CHANGE',
         'ABORTED_INVALID_CART',
         'CONSUMED', // Phase 8: finalized after successful payment
+        'CONVERTED_TO_ORDER',
       ],
       default: 'IN_PROGRESS',
     },

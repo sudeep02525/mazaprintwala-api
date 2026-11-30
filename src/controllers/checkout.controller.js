@@ -183,7 +183,7 @@ export const getOrInitDraft = async (req, res, next) => {
     let draft = await CheckoutDraft.findOne({
       ...draftQuery,
       cart: cart._id,
-      status: { $ne: 'EXPIRED' },
+      status: { $nin: ['EXPIRED', 'CONSUMED', 'CONVERTED_TO_ORDER'] },
     });
 
     if (!draft) {
