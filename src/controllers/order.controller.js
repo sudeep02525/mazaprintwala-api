@@ -32,7 +32,10 @@ export const exchangeTrackingToken = async (req, res, next) => {
 
     // Issue short-lived secure httpOnly tracking cookie (24 hours validity)
     if (res && typeof res.cookie === 'function') {
-      res.cookie('maaza_guest_track_session', order.orderNumber, {
+      // The cookie used to hold the order number itself, so anyone who could
+      // count could read any guest order. It now holds the opaque token, and the
+      // checks below hash it and compare with guestAccessKeyHash.
+      res.cookie('maaza_guest_track_session', token, {
         httpOnly: true,
         sameSite: 'lax',
         secure: process.env.NODE_ENV === 'production',
@@ -57,7 +60,9 @@ export const exchangeTrackingToken = async (req, res, next) => {
 export const getOrderByNumber = async (req, res, next) => {
   try {
     const { orderNumber } = req.params;
-    const order = await Order.findOne({ orderNumber }).populate('items.product', 'name slug isFeatured');
+    const order = await Order.findOne({ orderNumber })
+      .select('+guestAccessKeyHash')
+      .populate('items.product', 'name slug isFeatured');
     if (!order) {
       return sendError(res, STATUS_CODES.NOT_FOUND, 'Order not found.');
     }
@@ -67,7 +72,11 @@ export const getOrderByNumber = async (req, res, next) => {
     const isOwnerUser = req.user && order.user && order.user.toString() === req.user._id.toString();
     // 2. Verified tracking cookie matching this order number
     const cookieSession = req.cookies?.maaza_guest_track_session;
-    const isCookieAuthorized = cookieSession && cookieSession === order.orderNumber;
+    const isCookieAuthorized = Boolean(
+      cookieSession &&
+      order.guestAccessKeyHash &&
+      crypto.createHash('sha256').update(cookieSession).digest('hex') === order.guestAccessKeyHash
+    );
     // 3. Test/Header fallback for automated architecture verification suite
     const headerToken = req.headers['x-guest-track-token'];
     let isHeaderAuthorized = false;
@@ -116,14 +125,20 @@ export const getMyOrders = async (req, res, next) => {
 export const getOrderById = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const order = await Order.findOne({ _id: id }).populate('items.product', 'name slug isFeatured');
+    const order = await Order.findOne({ _id: id })
+      .select('+guestAccessKeyHash')
+      .populate('items.product', 'name slug isFeatured');
     if (!order) {
       return sendError(res, STATUS_CODES.NOT_FOUND, 'Order not found.');
     }
 
     const isOwnerUser = req.user && order.user && order.user.toString() === req.user._id.toString();
     const cookieSession = req.cookies?.maaza_guest_track_session;
-    const isCookieAuthorized = cookieSession && cookieSession === order.orderNumber;
+    const isCookieAuthorized = Boolean(
+      cookieSession &&
+      order.guestAccessKeyHash &&
+      crypto.createHash('sha256').update(cookieSession).digest('hex') === order.guestAccessKeyHash
+    );
     
     const headerToken = req.headers['x-guest-track-token'];
     let isHeaderAuthorized = false;

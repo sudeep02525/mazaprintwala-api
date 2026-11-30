@@ -5,6 +5,7 @@ import DeliveryRule from '../models/DeliveryRule.js';
 import { DEFAULT_DELIVERY_RULES } from '../services/deliveryDefaults.service.js';
 import Settings from '../models/Settings.js';
 import crypto from 'crypto';
+import { resolveCoupon, computePayableTotal } from '../services/coupon.service.js';
 import { generateOrderNumber } from '../services/orderNumber.service.js';
 import { PAYMENT_STATUS, FULFILMENT_STATUS } from '../constants/order.constants.js';
 import { emitToAdmins } from '../socket.js';
@@ -136,8 +137,21 @@ const revalidateCartAndDraft = async (cart, draft) => {
   draft.taxCalculationStatus = 'NOT_CONFIGURED';
   draft.taxAmount = null;
 
-  // Final total (Subtotal + Delivery Charge, since tax is not configured)
-  draft.finalTotalAmount = Math.round((draft.authoritativeSubtotal + (draft.deliveryCharge || 0)) * 100) / 100;
+  // Coupon: always resolved here, against the authoritative subtotal. A code that
+  // no longer qualifies is dropped rather than silently applied.
+  let discount = 0;
+  if (draft.couponCode) {
+    const resolved = await resolveCoupon(draft.couponCode, draft.authoritativeSubtotal);
+    if (resolved.ok) {
+      discount = resolved.discountAmount;
+    } else {
+      draft.couponCode = null;
+    }
+  }
+  draft.discountAmount = discount;
+
+  // Final total (Subtotal + Delivery Charge - Discount, since tax is not configured)
+  draft.finalTotalAmount = computePayableTotal(draft.authoritativeSubtotal, draft.deliveryCharge, discount);
 
   // Enforce safety guards
   draft.isProductionPaymentReady = false;
@@ -453,10 +467,59 @@ export const selectDeliveryRule = async (req, res, next) => {
       isDemoData: true, // Strictly badged as demo rule
     };
 
-    draft.finalTotalAmount = Math.round((draft.authoritativeSubtotal + charge) * 100) / 100;
+    draft.finalTotalAmount = computePayableTotal(draft.authoritativeSubtotal, charge, draft.discountAmount);
     await draft.save();
 
     return sendSuccess(res, STATUS_CODES.OK, 'Delivery method applied successfully', { draft });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Apply or clear a coupon on the draft.
+ * POST /api/checkout/coupon { draftId, code }   code: null clears it
+ */
+export const applyCheckoutCoupon = async (req, res, next) => {
+  try {
+    const { draftId, code } = req.body;
+    if (!draftId) return sendError(res, STATUS_CODES.BAD_REQUEST, 'Draft ID is required.');
+
+    const { sessionId } = resolveSession(req, res);
+    const draftQuery = { _id: draftId };
+    if (req.user && req.user._id) draftQuery.user = req.user._id;
+    else draftQuery.sessionId = sessionId;
+
+    const draft = await CheckoutDraft.findOne(draftQuery);
+    if (!draft) return sendError(res, STATUS_CODES.NOT_FOUND, 'Checkout draft not found or unauthorized.');
+
+    if (!code) {
+      draft.couponCode = null;
+      draft.discountAmount = 0;
+      draft.finalTotalAmount = computePayableTotal(draft.authoritativeSubtotal, draft.deliveryCharge, 0);
+      await draft.save();
+      return sendSuccess(res, STATUS_CODES.OK, 'Coupon removed.', { draft });
+    }
+
+    const resolved = await resolveCoupon(code, draft.authoritativeSubtotal);
+    if (!resolved.ok) {
+      return sendError(res, STATUS_CODES.BAD_REQUEST, resolved.error, { draft });
+    }
+
+    draft.couponCode = resolved.coupon.code;
+    draft.discountAmount = resolved.discountAmount;
+    draft.finalTotalAmount = computePayableTotal(
+      draft.authoritativeSubtotal,
+      draft.deliveryCharge,
+      resolved.discountAmount
+    );
+    await draft.save();
+
+    return sendSuccess(res, STATUS_CODES.OK, 'Coupon applied.', {
+      draft,
+      discountAmount: resolved.discountAmount,
+      couponCode: resolved.coupon.code,
+    });
   } catch (error) {
     next(error);
   }
@@ -467,7 +530,7 @@ export const selectDeliveryRule = async (req, res, next) => {
  */
 export const reviewAndPreparePayment = async (req, res, next) => {
   try {
-    const { draftId } = req.body;
+    const { draftId, couponCode } = req.body;
     if (!draftId) return sendError(res, STATUS_CODES.BAD_REQUEST, 'Draft ID is required.');
 
     const { query, sessionId } = resolveSession(req, res);
@@ -477,6 +540,11 @@ export const reviewAndPreparePayment = async (req, res, next) => {
 
     const draft = await CheckoutDraft.findOne(draftQuery);
     if (!draft) return sendError(res, STATUS_CODES.NOT_FOUND, 'Checkout draft not found or unauthorized.');
+
+    // The coupon can arrive with the payment request (cart -> checkout handoff).
+    if (couponCode !== undefined) {
+      draft.couponCode = couponCode ? String(couponCode).trim().toUpperCase() : null;
+    }
 
     const cart = await Cart.findById(draft.cart).populate('items.product', 'name slug isFeatured images');
     if (!cart || !cart.items || cart.items.length === 0) {
@@ -505,6 +573,8 @@ export const reviewAndPreparePayment = async (req, res, next) => {
     // Check if an Order already exists for this draft (idempotency)
     let existingOrder = await Order.findOne({ checkoutDraftId: draft._id });
     let createdOrder = existingOrder;
+    // Kept outside the block so the response can hand it to the buyer.
+    let guestTrackingToken = null;
 
     if (!existingOrder) {
       const orderNumber = await generateOrderNumber();
@@ -514,6 +584,7 @@ export const reviewAndPreparePayment = async (req, res, next) => {
 
       if (!draft.user && (draft.sessionId || draft.guestSessionId || sessionId)) {
         opaqueToken = `g_trk_${crypto.randomBytes(32).toString('hex')}`;
+        guestTrackingToken = opaqueToken;
         guestAccessKeyHash = crypto.createHash('sha256').update(opaqueToken).digest('hex');
         guestTokenExpiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
       }
@@ -534,6 +605,8 @@ export const reviewAndPreparePayment = async (req, res, next) => {
           deliveryMethodSnapshot: draft.deliveryMethodSnapshot,
           authoritativeSubtotal: draft.authoritativeSubtotal,
           deliveryCharge: draft.deliveryCharge,
+          couponCode: draft.couponCode || null,
+          discountAmount: draft.discountAmount || 0,
           taxCalculationStatus: draft.taxCalculationStatus,
           taxAmount: draft.taxAmount,
           finalPayableAmount: draft.finalTotalAmount,
@@ -590,9 +663,15 @@ export const reviewAndPreparePayment = async (req, res, next) => {
     draft.productionBlockReason = 'Live online payments will be enabled once gateway credentials are verified. Order registered in pending payment mode.';
     await draft.save();
 
+    // A guest has no account to log into, so the tracking token has to leave the
+    // server exactly once - here, and in the confirmation email.
     return sendSuccess(res, STATUS_CODES.OK, 'Order registered successfully and ready for fulfillment', {
       draft,
       order: createdOrder,
+      trackingToken: guestTrackingToken || null,
+      trackingUrl: guestTrackingToken
+        ? `/track-order?token=${encodeURIComponent(guestTrackingToken)}`
+        : null,
     });
   } catch (error) {
     next(error);

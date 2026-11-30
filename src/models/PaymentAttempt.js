@@ -24,7 +24,19 @@ const paymentAttemptSchema = new mongoose.Schema(
     verifiedAt: { type: Date, default: null },
     verificationMethod: {
       type: String,
-      enum: ['WEBHOOK_HMAC', 'CLIENT_CALLBACK_HMAC', 'MANUAL_ADMIN', 'COD', 'TEST_DEMO'],
+      // RAZORPAY_SIGNATURE / RAZORPAY_WEBHOOK / RECONCILIATION are written by the
+      // verify endpoint, the webhook and the reconciliation job. Without them
+      // attempt.save() threw after the money was already captured.
+      enum: [
+        'WEBHOOK_HMAC',
+        'CLIENT_CALLBACK_HMAC',
+        'MANUAL_ADMIN',
+        'COD',
+        'TEST_DEMO',
+        'RAZORPAY_SIGNATURE',
+        'RAZORPAY_WEBHOOK',
+        'RECONCILIATION',
+      ],
       default: null,
     },
 

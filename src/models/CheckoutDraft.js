@@ -152,9 +152,17 @@ const checkoutDraftSchema = new mongoose.Schema(
       type: Number,
       default: null, // Nullable! Never faked as 0 when unknown
     },
+    couponCode: {
+      type: String,
+      default: null, // Upper-case code the customer applied, or null
+    },
+    discountAmount: {
+      type: Number,
+      default: 0, // Always recomputed from the authoritative subtotal
+    },
     finalTotalAmount: {
       type: Number,
-      default: 0, // Authoritative Subtotal + Delivery Charge (while tax is pending)
+      default: 0, // Authoritative Subtotal + Delivery Charge - Discount (tax pending)
     },
     currency: {
       type: String,

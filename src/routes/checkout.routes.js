@@ -13,6 +13,7 @@ router.patch('/contact', checkoutController.updateContact);
 router.patch('/address', checkoutController.updateAddress);
 router.patch('/billing', checkoutController.updateBilling);
 router.post('/delivery-method', checkoutController.selectDeliveryRule);
+router.post('/coupon', checkoutController.applyCheckoutCoupon);
 router.post('/prepare-payment', checkoutController.reviewAndPreparePayment);
 
 export default router;

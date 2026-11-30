@@ -4,6 +4,7 @@ import PaymentAttempt from '../models/PaymentAttempt.js';
 import CheckoutDraft from '../models/CheckoutDraft.js';
 import Order from '../models/Order.js';
 import Cart from '../models/Cart.js';
+import Coupon from '../models/Coupon.js';
 import Notification from '../models/Notification.js';
 import emailService from './email.service.js';
 import { generateOrderNumber } from './orderNumber.service.js';
@@ -198,6 +199,8 @@ export const finalizeOrder = async (attemptId, verificationMetadata = {}) => {
       deliveryMethodSnapshot: draft.deliveryMethodSnapshot,
       authoritativeSubtotal: draft.authoritativeSubtotal,
       deliveryCharge: draft.deliveryCharge,
+      couponCode: draft.couponCode || null,
+      discountAmount: draft.discountAmount || 0,
       taxCalculationStatus: draft.taxCalculationStatus,
       taxAmount: draft.taxAmount,
       finalPayableAmount: draft.finalTotalAmount,
@@ -219,6 +222,16 @@ export const finalizeOrder = async (attemptId, verificationMetadata = {}) => {
 
     const orderResult = await Order.create([orderPayload], opt());
     const createdOrder = orderResult[0];
+
+    // Count the coupon exactly once, when the order becomes real. This path is
+    // guarded by the payment attempt idempotency check above.
+    if (draft.couponCode) {
+      try {
+        await Coupon.updateOne({ code: draft.couponCode }, { $inc: { usedCount: 1 } });
+      } catch (couponErr) {
+        console.error('[OrderFinalisation] Could not increment coupon usage:', couponErr.message);
+      }
+    }
 
     // 6. Link Order to PaymentAttempt and set status = SUCCESS
     attempt.orderId = createdOrder._id;

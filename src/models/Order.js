@@ -126,6 +126,8 @@ const orderSchema = new mongoose.Schema(
       default: 'NOT_CONFIGURED',
     },
     taxAmount: { type: Number, default: null },
+    couponCode: { type: String, default: null },
+    discountAmount: { type: Number, default: 0 },
     finalPayableAmount: { type: Number, required: true },
     currency: { type: String, default: 'INR' },
 
@@ -151,7 +153,10 @@ const orderSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['GATEWAY', 'COD', 'TEST_DEMO'],
+      // OFFLINE_PENDING is what checkout writes before any payment exists;
+      // RAZORPAY is what finalisation copies from the PaymentAttempt. Both were
+      // missing, so Order.create() threw and no order could ever be created.
+      enum: ['GATEWAY', 'COD', 'TEST_DEMO', 'OFFLINE_PENDING', 'RAZORPAY'],
       default: 'GATEWAY',
     },
 
