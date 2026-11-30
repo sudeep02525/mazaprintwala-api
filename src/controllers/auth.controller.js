@@ -60,7 +60,15 @@ export const register = async (req, res, next) => {
     }
 
     return sendSuccess(res, STATUS_CODES.CREATED, 'User registered successfully', {
-      user: { id: user._id, name: user.name, email: user.email, role: user.role },
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        companyName: user.companyName,
+        gstin: user.gstin,
+        role: user.role,
+      },
       accessToken,
     });
   } catch (error) {
@@ -115,7 +123,15 @@ export const login = async (req, res, next) => {
     }
 
     return sendSuccess(res, STATUS_CODES.OK, 'Login successful', {
-      user: { id: user._id, name: user.name, email: user.email, role: user.role },
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        companyName: user.companyName,
+        gstin: user.gstin,
+        role: user.role,
+      },
       accessToken,
     });
   } catch (error) {
@@ -324,10 +340,13 @@ export const updateProfile = async (req, res, next) => {
       return sendError(res, STATUS_CODES.NOT_FOUND, 'User not found');
     }
 
-    if (name) user.name = name.trim();
-    if (phone !== undefined) user.phone = phone.trim();
-    if (companyName !== undefined) user.companyName = companyName.trim();
-    if (gstin !== undefined) user.gstin = gstin.trim().toUpperCase();
+    // Only write a field when the customer actually typed something. The account
+    // form prefilled empty strings (login used to return a 4-field user) and then
+    // submitted them, wiping the stored phone, company name and GSTIN.
+    if (typeof name === 'string' && name.trim()) user.name = name.trim();
+    if (typeof phone === 'string' && phone.trim()) user.phone = phone.trim();
+    if (typeof companyName === 'string' && companyName.trim()) user.companyName = companyName.trim();
+    if (typeof gstin === 'string' && gstin.trim()) user.gstin = gstin.trim().toUpperCase();
 
     await user.save();
 
