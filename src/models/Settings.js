@@ -8,6 +8,10 @@ const settingsSchema = new mongoose.Schema(
     supportEmail: { type: String, default: 'imagemazaprintwala@gmail.com' },
     supportPhone: { type: String, default: '+91 7700054984' },
     dispatchCity: { type: String, default: 'Mumbai, Maharashtra' },
+    // Where every order physically leaves from. Delivery estimates and any
+    // courier serviceability call use this as the origin.
+    dispatchPincode: { type: String, default: '400070' },
+    dispatchAddress: { type: String, default: 'Kurla West, Mumbai, Maharashtra 400070' },
     gstRate: { type: Number, default: 18 },
     freeShippingThreshold: { type: Number, default: 999 },
     standardShippingFee: { type: Number, default: 99 },
