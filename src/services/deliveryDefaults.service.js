@@ -13,8 +13,9 @@ import DeliveryRule from '../models/DeliveryRule.js';
  * an admin who deliberately removes a rule is never overruled.
  */
 export const DEFAULT_DELIVERY_RULES = [
+  // Standard: one all-India service. Every valid PIN matches the wildcard.
   {
-    name: 'Standard Pan-India Delivery (5-7 Business Days)',
+    name: 'Standard Delivery (All India)',
     pinCodePrefixes: ['*'],
     deliveryMethod: 'STANDARD',
     charge: 99,
@@ -24,25 +25,50 @@ export const DEFAULT_DELIVERY_RULES = [
     isActive: true,
     isDemoData: false,
   },
+  // Express is ONE service whose speed depends on how far the customer is from
+  // the Kurla hub. The most specific matching prefix wins (see the sort in
+  // checkout.controller.js), so 400 beats 4 beats *.
   {
-    name: 'Express Metro Delivery (2-3 Business Days)',
-    pinCodePrefixes: ['400', '110', '560', '600', '700'],
+    name: 'Express - Same Day (Mumbai)',
+    pinCodePrefixes: ['400'],
+    deliveryMethod: 'EXPRESS',
+    charge: 299,
+    freeDeliveryThreshold: 5000,
+    estimatedDaysMin: 0,
+    estimatedDaysMax: 1,
+    isActive: true,
+    isDemoData: false,
+  },
+  {
+    name: 'Express - 1-2 Days (Maharashtra & neighbours)',
+    pinCodePrefixes: ['4', '39', '58'],
     deliveryMethod: 'EXPRESS',
     charge: 199,
     freeDeliveryThreshold: 3000,
+    estimatedDaysMin: 1,
+    estimatedDaysMax: 2,
+    isActive: true,
+    isDemoData: false,
+  },
+  {
+    name: 'Express - 2-3 Days (Metro cities)',
+    pinCodePrefixes: ['1', '2', '3', '5', '6'],
+    deliveryMethod: 'EXPRESS',
+    charge: 249,
+    freeDeliveryThreshold: 4000,
     estimatedDaysMin: 2,
     estimatedDaysMax: 3,
     isActive: true,
     isDemoData: false,
   },
   {
-    name: 'Same-Day Priority Print Express (Mumbai Zone)',
-    pinCodePrefixes: ['400'],
-    deliveryMethod: 'SAME_DAY',
-    charge: 299,
-    freeDeliveryThreshold: 5000,
-    estimatedDaysMin: 1,
-    estimatedDaysMax: 1,
+    name: 'Express - 3-5 Days (Rest of India)',
+    pinCodePrefixes: ['7', '8'],
+    deliveryMethod: 'EXPRESS',
+    charge: 249,
+    freeDeliveryThreshold: 4000,
+    estimatedDaysMin: 3,
+    estimatedDaysMax: 5,
     isActive: true,
     isDemoData: false,
   },

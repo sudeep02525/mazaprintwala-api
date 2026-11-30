@@ -220,14 +220,30 @@ export const getDeliveryMethods = async (req, res, next) => {
       allRules = DEFAULT_DELIVERY_RULES;
     }
 
-    const eligibleRules = allRules.filter((rule) => {
+    // How specific is this rule for the given PIN? '400' beats '4' beats '*'.
+    const matchScore = (rule) => {
       const prefixes = rule.pinCodePrefixes || [];
-      // An empty prefix list means "everywhere", which is what the admin form
-      // promises when it says "leave empty for all pincodes".
-      if (prefixes.length === 0) return true;
-      if (prefixes.includes('*')) return true;
-      return prefixes.some((pref) => pref && pinCode.startsWith(pref));
-    });
+      if (prefixes.includes('*')) return 0;
+      if (prefixes.length === 0) return 0;
+      const best = prefixes
+        .filter((pref) => pref && pinCode.startsWith(pref))
+        .reduce((max, pref) => Math.max(max, pref.length), -1);
+      return best;
+    };
+
+    const eligibleRules = allRules
+      .map((rule) => ({ rule, score: matchScore(rule) }))
+      .filter(({ rule, score }) => {
+        const prefixes = rule.pinCodePrefixes || [];
+        // An empty prefix list means "everywhere", which is what the admin form
+        // promises when it says "leave empty for all pincodes".
+        if (prefixes.length === 0) return true;
+        return score >= 0;
+      })
+      // Most specific prefix first, so the same-day Mumbai rule is chosen over
+      // the all-India wildcard for a 400xxx PIN.
+      .sort((a, b) => b.score - a.score)
+      .map(({ rule }) => rule);
 
     return sendSuccess(res, STATUS_CODES.OK, 'Delivery methods fetched successfully', {
       deliveryMethods: eligibleRules,
