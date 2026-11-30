@@ -254,9 +254,13 @@ export const finalizeOrder = async (attemptId, verificationMetadata = {}) => {
     }
 
     // Trigger asynchronous notification (Email / In-App)
-    emailService.sendOrderConfirmationEmail(createdOrder).catch((err) => {
-      console.error('[OrderFinalisation] Failed to dispatch order confirmation email:', err.message);
-    });
+    emailService
+      .sendOrderConfirmationEmail(createdOrder, {
+        trackingUrl: opaqueToken ? `/track-order?token=${encodeURIComponent(opaqueToken)}` : null,
+      })
+      .catch((err) => {
+        console.error('[OrderFinalisation] Failed to dispatch order confirmation email:', err.message);
+      });
 
     Notification.create({
       user: createdOrder.user,

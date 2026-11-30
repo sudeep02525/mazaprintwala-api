@@ -650,9 +650,13 @@ export const reviewAndPreparePayment = async (req, res, next) => {
       emitToAdmins('new_order', liveOrderPayload);
 
       // Dispatch order confirmation email
-      emailService.sendOrderConfirmationEmail(createdOrder).catch((err) => {
-        console.error('[Checkout] Failed to dispatch order confirmation email:', err.message);
-      });
+      emailService
+        .sendOrderConfirmationEmail(createdOrder, {
+          trackingUrl: guestTrackingToken ? `/track-order?token=${encodeURIComponent(guestTrackingToken)}` : null,
+        })
+        .catch((err) => {
+          console.error('[Checkout] Failed to dispatch order confirmation email:', err.message);
+        });
     }
 
     // Transition to READY_FOR_PAYMENT with created order linkage
