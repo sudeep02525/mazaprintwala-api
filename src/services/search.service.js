@@ -158,9 +158,20 @@ export const getSuggestions = async (query, limit = 8) => {
     .slice(0, 3)
     .map((c) => ({ name: c.name, slug: c.slug }));
 
-  const keywords = (suggestionFuse ? suggestionFuse.search(q).slice(0, 5) : [])
+  const seen = new Set([
+    ...products.map((p) => String(p.name || '').toLowerCase()),
+    ...categories.map((c) => String(c.name || '').toLowerCase()),
+  ]);
+
+  const keywords = (suggestionFuse ? suggestionFuse.search(q).slice(0, 8) : [])
     .map((r) => r.item.term)
-    .filter((t) => !products.some((p) => p.name === t));
+    .filter((t) => {
+      const key = String(t || '').toLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 5);
 
   return { popular: [], categories, products, keywords };
 };
