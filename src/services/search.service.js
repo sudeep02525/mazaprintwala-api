@@ -146,6 +146,7 @@ export const getSuggestions = async (query, limit = 8) => {
     _id: r.item._id,
     name: r.item.name,
     slug: r.item.slug,
+    categorySlug: r.item.category?.slug || '',
     categoryName: r.item.category?.name || r.item.categoryName || '',
     image: Array.isArray(r.item.images) ? (r.item.images[0]?.url || r.item.images[0] || null) : null,
     startingPrice: r.item.basePrice || 0,
