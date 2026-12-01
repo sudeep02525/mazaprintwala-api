@@ -36,6 +36,8 @@ const FUSE_OPTIONS = {
   ignoreLocation: true, // Important for matching words anywhere in the string
   keys: [
     { name: 'name', weight: 1.0 }, // Product name -> highest
+    { name: 'name_hi', weight: 1.0 }, // Hindi product name -> full weight
+    { name: 'name_mr', weight: 1.0 }, // Marathi product name -> full weight
     { name: 'keywords', weight: 0.8 }, // Keywords/synonyms -> high
     { name: 'category.name', weight: 0.5 }, // Category -> medium
     { name: 'description', weight: 0.2 }, // Description -> low
@@ -145,6 +147,8 @@ export const getSuggestions = async (query, limit = 8) => {
   const products = (productFuse ? productFuse.search(q).slice(0, limit) : []).map((r) => ({
     _id: r.item._id,
     name: r.item.name,
+    name_hi: r.item.name_hi || '',
+    name_mr: r.item.name_mr || '',
     slug: r.item.slug,
     categorySlug: r.item.category?.slug || '',
     categoryName: r.item.category?.name || r.item.categoryName || '',

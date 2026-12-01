@@ -7,6 +7,16 @@ const productSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    name_hi: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    name_mr: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     slug: {
       type: String,
       required: true,

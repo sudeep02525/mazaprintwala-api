@@ -238,7 +238,7 @@ export const calculatePrice = async (req, res, next) => {
 
 export const createProduct = async (req, res, next) => {
   try {
-    const { name, slug, category, shortDescription, description, basePrice, mrp, artworkRequirements, attributes, quantityTiers, pricingRule, metaTitle, metaDescription, keywords } = req.body;
+    const { name, name_hi, name_mr, slug, category, shortDescription, description, basePrice, mrp, artworkRequirements, attributes, quantityTiers, pricingRule, metaTitle, metaDescription, keywords } = req.body;
     const parse = (v, fallback) => { try { return v ? JSON.parse(v) : fallback; } catch { return fallback; } };
 
     // Process uploaded files
@@ -262,6 +262,8 @@ export const createProduct = async (req, res, next) => {
 
     const newProduct = new Product({
       name,
+      ...(name_hi !== undefined ? { name_hi } : {}),
+      ...(name_mr !== undefined ? { name_mr } : {}),
       slug,
       category,
       shortDescription,
@@ -307,10 +309,12 @@ export const createProduct = async (req, res, next) => {
 export const updateProduct = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { name, slug, category, shortDescription, description, basePrice, mrp, artworkRequirements, isActive, isFeatured, metaTitle, metaDescription, keywords } = req.body;
+    const { name, name_hi, name_mr, slug, category, shortDescription, description, basePrice, mrp, artworkRequirements, isActive, isFeatured, metaTitle, metaDescription, keywords } = req.body;
     
     const updateData = {};
     if (name !== undefined) updateData.name = name;
+    if (name_hi !== undefined) updateData.name_hi = name_hi;
+    if (name_mr !== undefined) updateData.name_mr = name_mr;
     if (slug !== undefined) updateData.slug = slug;
     if (category !== undefined) updateData.category = category;
     if (shortDescription !== undefined) updateData.shortDescription = shortDescription;
