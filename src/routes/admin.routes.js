@@ -23,7 +23,7 @@ router.delete('/users/:id', authorize(ROLES.SUPER_ADMIN), adminController.delete
 
 // Team & Roles Management (Super Admin only)
 router.get('/team', authorize(ROLES.SUPER_ADMIN), adminController.getTeamUsersAdmin);
-router.post('/team/assign', authorize(ROLES.SUPER_ADMIN), adminController.assignTeamRoleByEmailAdmin);
+router.post('/team', authorize(ROLES.SUPER_ADMIN), adminController.createTeamMemberAdmin);
 router.patch('/users/:id/role', authorize(ROLES.SUPER_ADMIN), adminController.updateUserRoleAdmin);
 
 // Reports & Analytics (Super Admin only)

@@ -24,7 +24,7 @@ import {
 } from '../services/setup.service.js';
 import { sendSuccess, sendError } from '../utils/response.util.js';
 import { STATUS_CODES } from '../constants/error.constants.js';
-import { ROLES, ROLE_LIST, STAFF_ROLES } from '../constants/roles.constants.js';
+import { ROLES, STAFF_ROLES } from '../constants/roles.constants.js';
 
 export const getDashboardStats = async (req, res, next) => {
   try {
@@ -567,41 +567,22 @@ export const getTeamUsersAdmin = async (req, res, next) => {
   }
 };
 
-async function applyRoleChange({ actorId, targetUser, role, res }) {
-  if (actorId && actorId === String(targetUser._id)) {
-    sendError(res, STATUS_CODES.FORBIDDEN, 'You cannot change your own role.');
-    return null;
-  }
-
-  if (targetUser.role === ROLES.SUPER_ADMIN && role !== ROLES.SUPER_ADMIN) {
-    const superAdminCount = await User.countDocuments({ role: ROLES.SUPER_ADMIN });
-    if (superAdminCount <= 1) {
-      sendError(res, STATUS_CODES.BAD_REQUEST, 'Cannot demote the last Super Admin.');
-      return null;
-    }
-  }
-
-  const updateDoc = { role };
-  if (role === ROLES.USER) {
-    updateDoc.refreshToken = null;
-    updateDoc.previousRefreshToken = null;
-    updateDoc.previousRefreshTokenExpiresAt = null;
-  }
-
-  return User.findByIdAndUpdate(
-    targetUser._id,
-    { $set: updateDoc },
-    { new: true, runValidators: true }
-  ).select('name email phone role createdAt updatedAt');
-}
-
-export const assignTeamRoleByEmailAdmin = async (req, res, next) => {
+export const createTeamMemberAdmin = async (req, res, next) => {
   try {
-    const email = String(req.body?.email || '').trim().toLowerCase();
-    const role = String(req.body?.role || '').trim();
+    if (req.user?.role !== ROLES.SUPER_ADMIN) {
+      return sendError(res, STATUS_CODES.FORBIDDEN, 'Only a Super Admin can create staff accounts.');
+    }
 
-    if (!email) {
-      return sendError(res, STATUS_CODES.BAD_REQUEST, 'Please provide an email address.');
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const role = String(req.body?.role || ROLES.ADMIN).trim();
+    const rawName = String(req.body?.name || '').trim();
+
+    if (!email || !email.includes('@')) {
+      return sendError(res, STATUS_CODES.BAD_REQUEST, 'Please provide a valid email address.');
+    }
+    if (password.length < 6) {
+      return sendError(res, STATUS_CODES.BAD_REQUEST, 'Password must be at least 6 characters.');
     }
     if (!STAFF_ROLES.includes(role)) {
       return sendError(
@@ -611,25 +592,29 @@ export const assignTeamRoleByEmailAdmin = async (req, res, next) => {
       );
     }
 
-    const targetUser = await User.findOne({ email }).select('name email role');
-    if (!targetUser) {
-      return sendError(
-        res,
-        STATUS_CODES.NOT_FOUND,
-        `No account found for ${email}. Ask them to register on the storefront first.`
-      );
+    const existing = await User.findOne({ email }).select('_id');
+    if (existing) {
+      return sendError(res, STATUS_CODES.CONFLICT, `An account with ${email} already exists.`);
     }
 
-    const updatedUser = await applyRoleChange({
-      actorId: String(req.user?._id || req.user?.id || ''),
-      targetUser,
+    const fallbackName = email.split('@')[0] || 'Staff Member';
+    const created = await User.create({
+      name: rawName || fallbackName,
+      email,
+      password,
       role,
-      res,
     });
-    if (!updatedUser) return;
 
-    return sendSuccess(res, STATUS_CODES.OK, `${updatedUser.name || updatedUser.email} updated to ${role}`, {
-      user: updatedUser,
+    return sendSuccess(res, STATUS_CODES.CREATED, `${created.name} created as ${role}`, {
+      user: {
+        _id: created._id,
+        name: created.name,
+        email: created.email,
+        phone: created.phone,
+        role: created.role,
+        createdAt: created.createdAt,
+        updatedAt: created.updatedAt,
+      },
     });
   } catch (error) {
     next(error);
@@ -641,24 +626,46 @@ export const updateUserRoleAdmin = async (req, res, next) => {
     const { id } = req.params;
     const { role } = req.body;
 
-    if (!ROLE_LIST.includes(role)) {
-      return sendError(res, STATUS_CODES.BAD_REQUEST, `Invalid role. Allowed roles: ${ROLE_LIST.join(', ')}`);
+    if (!STAFF_ROLES.includes(role)) {
+      return sendError(
+        res,
+        STATUS_CODES.BAD_REQUEST,
+        `Invalid staff role. Allowed roles: ${STAFF_ROLES.join(', ')}`
+      );
+    }
+
+    const actorId = String(req.user?._id || req.user?.id || '');
+    if (actorId && actorId === String(id)) {
+      return sendError(res, STATUS_CODES.FORBIDDEN, 'You cannot change your own role.');
     }
 
     const targetUser = await User.findById(id).select('name email role');
     if (!targetUser) {
-      return sendError(res, STATUS_CODES.NOT_FOUND, 'User not found');
+      return sendError(res, STATUS_CODES.NOT_FOUND, 'Staff member not found');
     }
 
-    const updatedUser = await applyRoleChange({
-      actorId: String(req.user?._id || req.user?.id || ''),
-      targetUser,
-      role,
-      res,
-    });
-    if (!updatedUser) return;
+    if (!STAFF_ROLES.includes(targetUser.role)) {
+      return sendError(
+        res,
+        STATUS_CODES.BAD_REQUEST,
+        'Customer accounts cannot be modified in Team & Roles.'
+      );
+    }
 
-    return sendSuccess(res, STATUS_CODES.OK, 'User role updated successfully', {
+    if (targetUser.role === ROLES.SUPER_ADMIN && role !== ROLES.SUPER_ADMIN) {
+      const superAdminCount = await User.countDocuments({ role: ROLES.SUPER_ADMIN });
+      if (superAdminCount <= 1) {
+        return sendError(res, STATUS_CODES.BAD_REQUEST, 'Cannot demote the last Super Admin.');
+      }
+    }
+
+    const updatedUser = await User.findByIdAndUpdate(
+      targetUser._id,
+      { $set: { role } },
+      { new: true, runValidators: true }
+    ).select('name email phone role createdAt updatedAt');
+
+    return sendSuccess(res, STATUS_CODES.OK, 'Staff role updated successfully', {
       user: updatedUser,
     });
   } catch (error) {
