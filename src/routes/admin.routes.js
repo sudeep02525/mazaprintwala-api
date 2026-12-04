@@ -35,4 +35,11 @@ router.delete('/delivery-rules/:id', authorize(ROLES.SUPER_ADMIN), adminControll
 router.get('/settings', authorize(ROLES.SUPER_ADMIN), adminController.getSettingsAdmin);
 router.put('/settings', authorize(ROLES.SUPER_ADMIN), adminController.updateSettingsAdmin);
 
+// One-Time Setup Tasks (Super Admin only)
+router.get('/setup/status', authorize(ROLES.SUPER_ADMIN), adminController.getSetupStatusAdmin);
+router.post('/setup/hero-slides', authorize(ROLES.SUPER_ADMIN), adminController.runSetupHeroSlidesAdmin);
+router.post('/setup/hindi-names', authorize(ROLES.SUPER_ADMIN), adminController.runSetupHindiNamesAdmin);
+router.post('/setup/promote', authorize(ROLES.SUPER_ADMIN), adminController.runSetupPromoteAdmin);
+router.post('/setup/delivery-rules', authorize(ROLES.SUPER_ADMIN), adminController.runSetupDeliveryRulesAdmin);
+
 export default router;
