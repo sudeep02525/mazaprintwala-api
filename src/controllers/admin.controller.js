@@ -15,13 +15,6 @@ import PaymentAttempt from '../models/PaymentAttempt.js';
 import Review from '../models/Review.js';
 import SupportRequest from '../models/SupportRequest.js';
 import emailService from '../services/email.service.js';
-import {
-  getSetupStatus,
-  seedHeroSlidesSetup,
-  fillHindiProductNamesSetup,
-  promoteSuperAdminSetup,
-  ensureDeliveryRulesSetup,
-} from '../services/setup.service.js';
 import { sendSuccess, sendError } from '../utils/response.util.js';
 import { STATUS_CODES } from '../constants/error.constants.js';
 import { ROLES, STAFF_ROLES } from '../constants/roles.constants.js';
@@ -841,63 +834,6 @@ export const getPublicSettings = async (req, res, next) => {
     return sendSuccess(res, STATUS_CODES.OK, 'Store settings fetched', { settings: s });
   } catch (e) {
     next(e);
-  }
-};
-
-export const getSetupStatusAdmin = async (req, res, next) => {
-  try {
-    const status = await getSetupStatus();
-    return sendSuccess(res, STATUS_CODES.OK, 'Setup status fetched', status);
-  } catch (err) {
-    next(err);
-  }
-};
-
-export const runSetupHeroSlidesAdmin = async (req, res, next) => {
-  try {
-    const overwrite = Boolean(req.body?.overwrite);
-    const result = await seedHeroSlidesSetup({ overwrite });
-    return sendSuccess(res, STATUS_CODES.OK, 'Hero banners initialized', result);
-  } catch (err) {
-    next(err);
-  }
-};
-
-export const runSetupHindiNamesAdmin = async (req, res, next) => {
-  try {
-    const overwrite = Boolean(req.body?.overwrite);
-    const result = await fillHindiProductNamesSetup({ overwrite });
-    return sendSuccess(res, STATUS_CODES.OK, 'Hindi and Marathi product names updated', result);
-  } catch (err) {
-    next(err);
-  }
-};
-
-export const runSetupPromoteAdmin = async (req, res, next) => {
-  try {
-    const result = await promoteSuperAdminSetup(req.body?.email);
-    return sendSuccess(
-      res,
-      STATUS_CODES.OK,
-      result.alreadySuperAdmin
-        ? `${result.user.email} is already a Super Admin`
-        : `${result.user.email} promoted to Super Admin`,
-      result
-    );
-  } catch (err) {
-    if (err.statusCode) {
-      return sendError(res, err.statusCode, err.message);
-    }
-    next(err);
-  }
-};
-
-export const runSetupDeliveryRulesAdmin = async (req, res, next) => {
-  try {
-    const result = await ensureDeliveryRulesSetup();
-    return sendSuccess(res, STATUS_CODES.OK, 'Default delivery rules checked', result);
-  } catch (err) {
-    next(err);
   }
 };
 

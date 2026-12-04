@@ -307,8 +307,8 @@ export const createProduct = async (req, res, next) => {
       quantityTiers: tiers
     });
 
-    // Re-index search asynchronously
-    refreshIndex().catch(err => console.error('Index refresh failed:', err));
+    // Re-index search immediately so updated names work right away
+    await refreshIndex().catch(err => console.error('Index refresh failed:', err));
 
     return sendSuccess(res, STATUS_CODES.CREATED, 'Product created successfully', { product: newProduct });
   } catch (error) {
@@ -398,8 +398,8 @@ export const updateProduct = async (req, res, next) => {
 
     const updatedProduct = await Product.findByIdAndUpdate(id, updateData, { new: true });
     
-    // Re-index search asynchronously
-    refreshIndex().catch(err => console.error('Index refresh failed:', err));
+    // Re-index search immediately so updated names work right away
+    await refreshIndex().catch(err => console.error('Index refresh failed:', err));
 
     return sendSuccess(res, STATUS_CODES.OK, 'Product updated successfully', { product: updatedProduct });
   } catch (error) {
@@ -431,8 +431,8 @@ export const deleteProduct = async (req, res, next) => {
     await PricingRule.findOneAndDelete({ product: id });
     await ProductAttributeSchema.findOneAndDelete({ product: id });
     
-    // Re-index search asynchronously
-    refreshIndex().catch(err => console.error('Index refresh failed:', err));
+    // Re-index search immediately so removed products disappear right away
+    await refreshIndex().catch(err => console.error('Index refresh failed:', err));
 
     return sendSuccess(res, STATUS_CODES.OK, 'Product deleted successfully', null);
   } catch (error) {
