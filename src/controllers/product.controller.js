@@ -238,11 +238,21 @@ export const calculatePrice = async (req, res, next) => {
 
 export const createProduct = async (req, res, next) => {
   try {
-    const { name, name_hi, name_mr, slug, category, shortDescription, description, basePrice, mrp, artworkRequirements, attributes, quantityTiers, pricingRule, metaTitle, metaDescription, keywords } = req.body;
+    const { name, name_hi, name_mr, slug, category, shortDescription, description, basePrice, mrp, artworkRequirements, attributes, quantityTiers, pricingRule, metaTitle, metaDescription, keywords, images: bodyImages } = req.body;
     const parse = (v, fallback) => { try { return v ? JSON.parse(v) : fallback; } catch { return fallback; } };
 
-    // Process uploaded files
+    // Process uploaded files or pre-uploaded Cloudinary URLs
     const images = [];
+    if (bodyImages !== undefined) {
+      const parsedImgs = Array.isArray(bodyImages) ? bodyImages : parse(bodyImages, null);
+      if (Array.isArray(parsedImgs)) {
+        parsedImgs.forEach((u) => {
+          if (typeof u === 'string' && u.trim()) images.push(u.trim());
+        });
+      } else if (typeof bodyImages === 'string' && bodyImages.trim()) {
+        images.push(bodyImages.trim());
+      }
+    }
     if (req.files && req.files.length > 0) {
       for (const file of req.files) {
         if (storageService.provider === 'cloudinary') {
@@ -309,7 +319,7 @@ export const createProduct = async (req, res, next) => {
 export const updateProduct = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { name, name_hi, name_mr, slug, category, shortDescription, description, basePrice, mrp, artworkRequirements, isActive, isFeatured, metaTitle, metaDescription, keywords } = req.body;
+    const { name, name_hi, name_mr, slug, category, shortDescription, description, basePrice, mrp, artworkRequirements, isActive, isFeatured, metaTitle, metaDescription, keywords, images: bodyImages } = req.body;
     
     const updateData = {};
     if (name !== undefined) updateData.name = name;
@@ -338,38 +348,52 @@ export const updateProduct = async (req, res, next) => {
       return sendError(res, STATUS_CODES.NOT_FOUND, 'Product not found');
     }
 
-    // If new images are uploaded
+    let nextImages = null;
+
     if (req.files && req.files.length > 0) {
-      const newImages = [];
+      nextImages = [];
       for (const file of req.files) {
         if (storageService.provider === 'cloudinary') {
           try {
             const uploaded = await storageService.uploadImage(file.path, 'maaza-printwala/products');
-            newImages.push(uploaded.url);
+            nextImages.push(uploaded.url);
             if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
           } catch (uploadErr) {
             console.error('Cloudinary product upload error, falling back to local path:', uploadErr.message);
-            newImages.push(`/images/products/${file.filename}`);
+            nextImages.push(`/images/products/${file.filename}`);
           }
         } else {
-          newImages.push(`/images/products/${file.filename}`);
+          nextImages.push(`/images/products/${file.filename}`);
         }
       }
-      
-      // Optionally delete old images from filesystem here
-      if (product.images && product.images.length > 0) {
-        product.images.forEach(imgUrl => {
-          if (!imgUrl.startsWith('http')) {
-            const fileName = path.basename(imgUrl);
-            const filePath = path.join(__dirname, '..', '..', 'public', 'images', 'products', fileName);
-            if (fs.existsSync(filePath)) {
-              fs.unlinkSync(filePath);
-            }
+    } else if (bodyImages !== undefined) {
+      if (Array.isArray(bodyImages)) {
+        nextImages = bodyImages.filter((u) => typeof u === 'string' && u.trim()).map((u) => u.trim());
+      } else if (typeof bodyImages === 'string') {
+        try {
+          const parsed = JSON.parse(bodyImages);
+          if (Array.isArray(parsed)) {
+            nextImages = parsed.filter((u) => typeof u === 'string' && u.trim()).map((u) => u.trim());
+          } else {
+            nextImages = bodyImages.trim() ? [bodyImages.trim()] : [];
           }
-        });
+        } catch {
+          nextImages = bodyImages.trim() ? [bodyImages.trim()] : [];
+        }
       }
+    }
 
-      updateData.images = newImages;
+    // Server-side cleanup of replaced or removed product photos (Cloudinary & local)
+    if (nextImages !== null) {
+      const removedUrls = (product.images || []).filter((oldUrl) => !nextImages.includes(oldUrl));
+      for (const oldUrl of removedUrls) {
+        try {
+          await storageService.deleteImage(oldUrl);
+        } catch (cleanupErr) {
+          console.error('Old product image cleanup warning:', cleanupErr.message);
+        }
+      }
+      updateData.images = nextImages;
     }
 
     const updatedProduct = await Product.findByIdAndUpdate(id, updateData, { new: true });
@@ -392,15 +416,15 @@ export const deleteProduct = async (req, res, next) => {
       return sendError(res, STATUS_CODES.NOT_FOUND, 'Product not found');
     }
 
-    // Delete images
+    // Delete images (Cloudinary & local)
     if (product.images && product.images.length > 0) {
-      product.images.forEach(imgUrl => {
-        const fileName = path.basename(imgUrl);
-        const filePath = path.join(__dirname, '..', '..', 'public', 'images', 'products', fileName);
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
+      for (const imgUrl of product.images) {
+        try {
+          await storageService.deleteImage(imgUrl);
+        } catch (cleanupErr) {
+          console.error('Product image delete warning:', cleanupErr.message);
         }
-      });
+      }
     }
 
     await Product.findByIdAndDelete(id);

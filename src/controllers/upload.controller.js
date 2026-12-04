@@ -118,3 +118,22 @@ export const handleImageUpload = async (req, res, next) => {
     next(error);
   }
 };
+
+export const handleImageDelete = async (req, res, next) => {
+  try {
+    const target =
+      req.body?.publicId ||
+      req.body?.url ||
+      req.query?.publicId ||
+      req.query?.url;
+
+    if (!target || typeof target !== 'string' || !target.trim()) {
+      return sendError(res, STATUS_CODES.BAD_REQUEST, 'Image URL or publicId is required.');
+    }
+
+    const result = await storageService.deleteImage(target);
+    return sendSuccess(res, STATUS_CODES.OK, 'Image deleted successfully.', result);
+  } catch (error) {
+    next(error);
+  }
+};

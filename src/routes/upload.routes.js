@@ -8,5 +8,6 @@ const router = express.Router();
 
 router.post('/artwork', optionalAuth, uploadController.uploadArtworkMiddleware, uploadController.handleArtworkUpload);
 router.post('/image', authenticate, authorize(ROLES.ADMIN), uploadController.uploadImageMiddleware, uploadController.handleImageUpload);
+router.delete('/image', authenticate, authorize(ROLES.ADMIN), uploadController.handleImageDelete);
 
 export default router;

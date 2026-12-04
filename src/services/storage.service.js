@@ -173,6 +173,92 @@ class StorageService {
     }
     throw new Error('Unsupported image source for local upload');
   }
+
+  /**
+   * Extracts a Cloudinary public_id from a full Cloudinary URL or returns a raw public_id as-is.
+   * For URLs without stored publicId: takes everything after /upload/v<number>/ (or /upload/)
+   * and strips the file extension.
+   */
+  extractCloudinaryPublicId(imageUrlOrId) {
+    if (!imageUrlOrId || typeof imageUrlOrId !== 'string') return null;
+    const trimmed = imageUrlOrId.trim();
+    if (!trimmed) return null;
+
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://') && !trimmed.startsWith('/')) {
+      return trimmed.replace(/\.[^/.]+$/, '');
+    }
+
+    if (!trimmed.includes('res.cloudinary.com') || !trimmed.includes('/image/upload/')) {
+      return null;
+    }
+
+    let afterUpload = trimmed.split('/image/upload/')[1] || '';
+    afterUpload = afterUpload.split('?')[0];
+
+    const versionMatch = afterUpload.match(/(?:^|\/)v\d+\/(.+)$/);
+    if (versionMatch && versionMatch[1]) {
+      afterUpload = versionMatch[1];
+    } else {
+      const segments = afterUpload.split('/').filter(Boolean);
+      while (segments.length > 1 && segments[0].includes(',')) {
+        segments.shift();
+      }
+      afterUpload = segments.join('/');
+    }
+
+    const decoded = decodeURIComponent(afterUpload);
+    return decoded.replace(/\.[^/.]+$/, '') || null;
+  }
+
+  /**
+   * Deletes an image from Cloudinary (by URL or public_id) or local product disk.
+   */
+  async deleteImage(imageUrlOrId) {
+    if (!imageUrlOrId || typeof imageUrlOrId !== 'string') {
+      return { deleted: false, reason: 'empty' };
+    }
+    const trimmed = imageUrlOrId.trim();
+    if (!trimmed) {
+      return { deleted: false, reason: 'empty' };
+    }
+
+    // Local product asset cleanup
+    if (trimmed.startsWith('/images/products/')) {
+      const filePath = path.join(this.localProductDir, path.basename(trimmed));
+      if (fs.existsSync(filePath)) {
+        await fs.promises.unlink(filePath);
+        return { deleted: true, provider: 'local', path: trimmed };
+      }
+      return { deleted: false, provider: 'local', reason: 'not_found' };
+    }
+
+    // Cloudinary asset cleanup (supports both configured cloudinary provider & legacy cloudinary URLs)
+    const isCloudinaryUrl = trimmed.includes('res.cloudinary.com');
+    if (this.provider === 'cloudinary' || isCloudinaryUrl) {
+      const publicId = this.extractCloudinaryPublicId(trimmed);
+      if (!publicId) {
+        return { deleted: false, reason: 'invalid_public_id' };
+      }
+      if (
+        !process.env.CLOUDINARY_CLOUD_NAME ||
+        !process.env.CLOUDINARY_API_KEY ||
+        !process.env.CLOUDINARY_API_SECRET
+      ) {
+        return { deleted: false, reason: 'cloudinary_not_configured', publicId };
+      }
+      const res = await cloudinary.uploader.destroy(publicId, {
+        resource_type: 'image',
+        invalidate: true,
+      });
+      return {
+        deleted: res?.result === 'ok' || res?.result === 'not found',
+        result: res?.result || 'unknown',
+        publicId,
+      };
+    }
+
+    return { deleted: false, reason: 'unmanaged_asset' };
+  }
 }
 
 export default new StorageService();
