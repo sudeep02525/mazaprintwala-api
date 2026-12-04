@@ -27,6 +27,9 @@ export const authenticate = async (req, res, next) => {
     if (!user) {
       return sendError(res, STATUS_CODES.UNAUTHORIZED, ERROR_MESSAGES.UNAUTHORIZED);
     }
+    if (user.isActive === false) {
+      return sendError(res, STATUS_CODES.FORBIDDEN, 'Your account has been deactivated.');
+    }
 
     req.user = user;
     next();
@@ -49,7 +52,7 @@ export const optionalAuth = async (req, res, next) => {
       const decoded = verifyAccessToken(token);
       if (decoded) {
         const user = await User.findById(decoded.id);
-        if (user) req.user = user;
+        if (user && user.isActive !== false) req.user = user;
       }
     }
   } catch (error) {

@@ -68,6 +68,7 @@ export const register = async (req, res, next) => {
         companyName: user.companyName,
         gstin: user.gstin,
         role: user.role,
+        isActive: user.isActive !== false,
       },
       accessToken,
     });
@@ -88,6 +89,14 @@ export const login = async (req, res, next) => {
     const user = await User.findOne({ email: normalizedEmail }).select('+password');
     if (!user || !(await user.comparePassword(password))) {
       return sendError(res, STATUS_CODES.UNAUTHORIZED, ERROR_MESSAGES.INVALID_CREDENTIALS);
+    }
+
+    if (user.isActive === false) {
+      return sendError(
+        res,
+        STATUS_CODES.FORBIDDEN,
+        'This account has been deactivated. Please contact support to reactivate it.'
+      );
     }
 
     // "Remember me on this browser": when it is off the cookies are session
@@ -131,6 +140,7 @@ export const login = async (req, res, next) => {
         companyName: user.companyName,
         gstin: user.gstin,
         role: user.role,
+        isActive: user.isActive !== false,
       },
       accessToken,
     });
@@ -186,6 +196,10 @@ export const refresh = async (req, res, next) => {
     );
     if (!user) {
       return sendError(res, STATUS_CODES.UNAUTHORIZED, 'User not found');
+    }
+
+    if (user.isActive === false) {
+      return sendError(res, STATUS_CODES.FORBIDDEN, 'This account has been deactivated.');
     }
 
     const isCurrentToken = user.refreshToken === refreshToken;
@@ -296,6 +310,10 @@ export const resetPassword = async (req, res, next) => {
       return sendError(res, STATUS_CODES.BAD_REQUEST, 'Invalid or expired password reset token');
     }
 
+    if (user.isActive === false) {
+      return sendError(res, STATUS_CODES.FORBIDDEN, 'This account has been deactivated. Please contact support.');
+    }
+
     user.password = newPassword;
     user.resetPasswordToken = undefined;
     user.resetPasswordExpire = undefined;
@@ -359,6 +377,7 @@ export const updateProfile = async (req, res, next) => {
         companyName: user.companyName,
         gstin: user.gstin,
         role: user.role,
+        isActive: user.isActive !== false,
       },
     });
   } catch (error) {

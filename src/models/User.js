@@ -40,6 +40,11 @@ const userSchema = new mongoose.Schema(
       enum: Object.values(ROLES),
       default: ROLES.USER,
     },
+    isActive: {
+      type: Boolean,
+      default: true,
+      index: true,
+    },
     refreshToken: {
       type: String,
       select: false,

@@ -15,11 +15,15 @@ router.get('/stats', authorize(ROLES.ADMIN), adminController.getDashboardStats);
 router.get('/orders', authorize(ROLES.ADMIN, ROLES.SUPPORT, ROLES.PRODUCTION), adminController.getAllOrdersAdmin);
 router.patch('/orders/:id/status', authorize(ROLES.ADMIN, ROLES.PRODUCTION), adminController.updateOrderStatus);
 
-// Customers list (Super Admin & Admin)
+// Customers management (List, View, Status: Super Admin & Admin; Delete: Super Admin only)
 router.get('/users', authorize(ROLES.ADMIN), adminController.getAllUsersAdmin);
+router.get('/users/:id', authorize(ROLES.ADMIN), adminController.getUserDetailAdmin);
+router.patch('/users/:id/status', authorize(ROLES.ADMIN), adminController.updateUserStatusAdmin);
+router.delete('/users/:id', authorize(ROLES.SUPER_ADMIN), adminController.deleteCustomerAdmin);
 
 // Team & Roles Management (Super Admin only)
 router.get('/team', authorize(ROLES.SUPER_ADMIN), adminController.getTeamUsersAdmin);
+router.post('/team/assign', authorize(ROLES.SUPER_ADMIN), adminController.assignTeamRoleByEmailAdmin);
 router.patch('/users/:id/role', authorize(ROLES.SUPER_ADMIN), adminController.updateUserRoleAdmin);
 
 // Reports & Analytics (Super Admin only)
