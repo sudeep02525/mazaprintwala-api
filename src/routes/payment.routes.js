@@ -23,6 +23,6 @@ router.post('/verify-razorpay', verifyRazorpayPayment);
 router.post('/confirm-demo', confirmPaymentDemo);
 // Recovery job: it walks every pending attempt and creates orders, so it must not
 // be callable by anyone who finds the URL.
-router.post('/reconcile', authenticate, authorize(ROLES.ADMIN), reconcilePending);
+router.post('/reconcile', authenticate, authorize(ROLES.SUPER_ADMIN), reconcilePending);
 
 export default router;

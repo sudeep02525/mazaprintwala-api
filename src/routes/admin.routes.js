@@ -6,23 +6,33 @@ import { ROLES } from '../constants/roles.constants.js';
 
 const router = express.Router();
 
-router.use(authenticate, authorize(ROLES.ADMIN));
-router.get('/stats', adminController.getDashboardStats);
-router.get('/orders', adminController.getAllOrdersAdmin);
-router.patch('/orders/:id/status', adminController.updateOrderStatus);
-router.get('/users', adminController.getAllUsersAdmin);
+router.use(authenticate);
 
-// Reports & Analytics
-router.get('/reports', adminController.getReportsAdmin);
+// Dashboard stats (Super Admin & Admin)
+router.get('/stats', authorize(ROLES.ADMIN), adminController.getDashboardStats);
 
-// Delivery Rules Management
-router.get('/delivery-rules', adminController.getDeliveryRulesAdmin);
-router.post('/delivery-rules', adminController.createDeliveryRuleAdmin);
-router.put('/delivery-rules/:id', adminController.updateDeliveryRuleAdmin);
-router.delete('/delivery-rules/:id', adminController.deleteDeliveryRuleAdmin);
+// Orders & QC (Orders read: Admin, Support, Production; Status update: Admin, Production)
+router.get('/orders', authorize(ROLES.ADMIN, ROLES.SUPPORT, ROLES.PRODUCTION), adminController.getAllOrdersAdmin);
+router.patch('/orders/:id/status', authorize(ROLES.ADMIN, ROLES.PRODUCTION), adminController.updateOrderStatus);
 
-// Store Settings Management
-router.get('/settings', adminController.getSettingsAdmin);
-router.put('/settings', adminController.updateSettingsAdmin);
+// Customers list (Super Admin & Admin)
+router.get('/users', authorize(ROLES.ADMIN), adminController.getAllUsersAdmin);
+
+// Team & Roles Management (Super Admin only)
+router.get('/team', authorize(ROLES.SUPER_ADMIN), adminController.getTeamUsersAdmin);
+router.patch('/users/:id/role', authorize(ROLES.SUPER_ADMIN), adminController.updateUserRoleAdmin);
+
+// Reports & Analytics (Super Admin only)
+router.get('/reports', authorize(ROLES.SUPER_ADMIN), adminController.getReportsAdmin);
+
+// Delivery Rules Management (Super Admin only)
+router.get('/delivery-rules', authorize(ROLES.SUPER_ADMIN), adminController.getDeliveryRulesAdmin);
+router.post('/delivery-rules', authorize(ROLES.SUPER_ADMIN), adminController.createDeliveryRuleAdmin);
+router.put('/delivery-rules/:id', authorize(ROLES.SUPER_ADMIN), adminController.updateDeliveryRuleAdmin);
+router.delete('/delivery-rules/:id', authorize(ROLES.SUPER_ADMIN), adminController.deleteDeliveryRuleAdmin);
+
+// Store Settings Management (Super Admin only)
+router.get('/settings', authorize(ROLES.SUPER_ADMIN), adminController.getSettingsAdmin);
+router.put('/settings', authorize(ROLES.SUPER_ADMIN), adminController.updateSettingsAdmin);
 
 export default router;

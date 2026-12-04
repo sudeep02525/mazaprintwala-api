@@ -11,6 +11,6 @@ router.get('/:slug', categoryController.getCategoryBySlug);
 
 router.post('/', authenticate, authorize(ROLES.ADMIN), categoryController.createCategory);
 router.put('/:id', authenticate, authorize(ROLES.ADMIN), categoryController.updateCategory);
-router.delete('/:id', authenticate, authorize(ROLES.ADMIN), categoryController.deleteCategory);
+router.delete('/:id', authenticate, authorize(ROLES.SUPER_ADMIN), categoryController.deleteCategory);
 
 export default router;

@@ -1,8 +1,16 @@
 export const ROLES = {
   USER: 'USER',
+  SUPER_ADMIN: 'SUPER_ADMIN',
   ADMIN: 'ADMIN',
   SUPPORT: 'SUPPORT',
   PRODUCTION: 'PRODUCTION',
 };
+
+export const STAFF_ROLES = [
+  ROLES.SUPER_ADMIN,
+  ROLES.ADMIN,
+  ROLES.SUPPORT,
+  ROLES.PRODUCTION,
+];
 
 export const ROLE_LIST = Object.values(ROLES);

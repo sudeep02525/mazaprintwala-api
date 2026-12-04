@@ -10,10 +10,10 @@ const router = express.Router();
 router.post('/bulk', inquiryController.submitBulkEnquiry);
 router.post('/support', optionalAuth, inquiryController.submitSupportRequest);
 
-// Admin routes
-router.get('/bulk/admin', authenticate, authorize(ROLES.ADMIN), inquiryController.getAdminBulkEnquiries);
-router.patch('/bulk/admin/:id', authenticate, authorize(ROLES.ADMIN), inquiryController.updateBulkEnquiryStatus);
-router.get('/support/admin', authenticate, authorize(ROLES.ADMIN), inquiryController.getAdminSupportRequests);
-router.patch('/support/admin/:id', authenticate, authorize(ROLES.ADMIN), inquiryController.updateSupportRequestStatus);
+// Admin & Support routes
+router.get('/bulk/admin', authenticate, authorize(ROLES.ADMIN, ROLES.SUPPORT), inquiryController.getAdminBulkEnquiries);
+router.patch('/bulk/admin/:id', authenticate, authorize(ROLES.ADMIN, ROLES.SUPPORT), inquiryController.updateBulkEnquiryStatus);
+router.get('/support/admin', authenticate, authorize(ROLES.ADMIN, ROLES.SUPPORT), inquiryController.getAdminSupportRequests);
+router.patch('/support/admin/:id', authenticate, authorize(ROLES.ADMIN, ROLES.SUPPORT), inquiryController.updateSupportRequestStatus);
 
 export default router;

@@ -9,6 +9,7 @@ import Settings from '../models/Settings.js';
 import emailService from '../services/email.service.js';
 import { sendSuccess, sendError } from '../utils/response.util.js';
 import { STATUS_CODES } from '../constants/error.constants.js';
+import { ROLES, ROLE_LIST } from '../constants/roles.constants.js';
 
 export const getDashboardStats = async (req, res, next) => {
   try {
@@ -244,7 +245,7 @@ export const getAllUsersAdmin = async (req, res, next) => {
     const skip = (page - 1) * limit;
 
     const users = await User.find()
-      .select('-passwordHash -refreshToken')
+      .select('-password -refreshToken -previousRefreshToken -resetPasswordToken')
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
@@ -255,6 +256,106 @@ export const getAllUsersAdmin = async (req, res, next) => {
     return sendSuccess(res, STATUS_CODES.OK, 'All users fetched successfully', {
       users,
       pagination: { page, limit, total, pages: Math.ceil(total / limit) }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getTeamUsersAdmin = async (req, res, next) => {
+  try {
+    const search = String(req.query.search || '').trim();
+    const filter = {};
+    if (search) {
+      const regex = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ name: regex }, { email: regex }, { phone: regex }];
+    }
+
+    const users = await User.find(filter)
+      .select('name email phone role createdAt updatedAt')
+      .sort({ createdAt: -1 })
+      .limit(250)
+      .lean();
+
+    const roleOrder = {
+      [ROLES.SUPER_ADMIN]: 0,
+      [ROLES.ADMIN]: 1,
+      [ROLES.SUPPORT]: 2,
+      [ROLES.PRODUCTION]: 3,
+      [ROLES.USER]: 4,
+    };
+
+    users.sort((a, b) => {
+      const rankDiff = (roleOrder[a.role] ?? 99) - (roleOrder[b.role] ?? 99);
+      if (rankDiff !== 0) return rankDiff;
+      return new Date(b.createdAt) - new Date(a.createdAt);
+    });
+
+    const roleCounts = await User.aggregate([
+      { $group: { _id: '$role', count: { $sum: 1 } } },
+    ]);
+
+    const summary = {
+      SUPER_ADMIN: 0,
+      ADMIN: 0,
+      SUPPORT: 0,
+      PRODUCTION: 0,
+      USER: 0,
+    };
+    roleCounts.forEach((entry) => {
+      if (entry._id && summary[entry._id] !== undefined) {
+        summary[entry._id] = entry.count;
+      }
+    });
+
+    return sendSuccess(res, STATUS_CODES.OK, 'Team members fetched successfully', {
+      users,
+      summary,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateUserRoleAdmin = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { role } = req.body;
+
+    if (!ROLE_LIST.includes(role)) {
+      return sendError(res, STATUS_CODES.BAD_REQUEST, `Invalid role. Allowed roles: ${ROLE_LIST.join(', ')}`);
+    }
+
+    const actorId = String(req.user?._id || req.user?.id || '');
+    if (actorId && actorId === String(id)) {
+      return sendError(res, STATUS_CODES.FORBIDDEN, 'You cannot change your own role.');
+    }
+
+    const targetUser = await User.findById(id).select('name email role');
+    if (!targetUser) {
+      return sendError(res, STATUS_CODES.NOT_FOUND, 'User not found');
+    }
+
+    if (targetUser.role === ROLES.SUPER_ADMIN && role !== ROLES.SUPER_ADMIN) {
+      const superAdminCount = await User.countDocuments({ role: ROLES.SUPER_ADMIN });
+      if (superAdminCount <= 1) {
+        return sendError(res, STATUS_CODES.BAD_REQUEST, 'Cannot demote the last Super Admin.');
+      }
+    }
+
+    const updateDoc = { role };
+    if (role === ROLES.USER) {
+      updateDoc.refreshToken = null;
+    }
+
+    const updatedUser = await User.findByIdAndUpdate(
+      id,
+      { $set: updateDoc },
+      { new: true, runValidators: true }
+    ).select('name email phone role createdAt updatedAt');
+
+    return sendSuccess(res, STATUS_CODES.OK, 'User role updated successfully', {
+      user: updatedUser,
     });
   } catch (error) {
     next(error);

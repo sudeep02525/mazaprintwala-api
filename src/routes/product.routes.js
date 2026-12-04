@@ -23,6 +23,6 @@ router.post('/:id/price', productController.calculatePrice);
 // Admin Routes
 router.post('/', authenticate, authorize(ROLES.ADMIN), uploadProductImage.array('images', 5), productController.createProduct);
 router.put('/:id', authenticate, authorize(ROLES.ADMIN), uploadProductImage.array('images', 5), productController.updateProduct);
-router.delete('/:id', authenticate, authorize(ROLES.ADMIN), productController.deleteProduct);
+router.delete('/:id', authenticate, authorize(ROLES.SUPER_ADMIN), productController.deleteProduct);
 
 export default router;
