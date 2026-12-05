@@ -1,6 +1,7 @@
 import { Server } from 'socket.io';
 import { verifyAccessToken } from './utils/jwt.util.js';
 import User from './models/User.js';
+import { STAFF_ROLES } from './constants/roles.constants.js';
 
 let io = null;
 
@@ -15,9 +16,20 @@ function parseCookies(header = '') {
 }
 
 export function initSocket(httpServer) {
-  const origins = (process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001')
+  const defaultOrigins = [
+    'http://localhost:3000',
+    'http://localhost:3001',
+    'http://127.0.0.1:3000',
+    'http://127.0.0.1:3001',
+    'https://mazaprintwala.com',
+    'https://www.mazaprintwala.com',
+    'https://admin.mazaprintwala.com',
+  ];
+  const envOrigins = (process.env.CORS_ORIGINS || '')
     .split(',')
-    .map((s) => s.trim());
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const origins = Array.from(new Set([...defaultOrigins, ...envOrigins]));
 
   io = new Server(httpServer, {
     cors: {
@@ -43,7 +55,9 @@ export function initSocket(httpServer) {
       if (!decoded) return next(new Error('Invalid token'));
 
       const user = await User.findById(decoded.id);
-      if (!user || user.role !== 'ADMIN') return next(new Error('Not an admin'));
+      if (!user || user.isActive === false || !STAFF_ROLES.includes(user.role)) {
+        return next(new Error('Not an admin'));
+      }
 
       socket.user = user;
       next();

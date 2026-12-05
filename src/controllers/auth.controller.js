@@ -17,6 +17,21 @@ const getCookieNames = (req) => {
   };
 };
 
+// Vercel frontend (*.vercel.app) and Render API (*.onrender.com) are cross-site in
+// production, so browsers drop SameSite=Lax cookies on credentialed API requests.
+const getCookieOptions = (req, maxAge) => {
+  const isHttps =
+    Boolean(req?.secure) ||
+    req?.headers?.['x-forwarded-proto'] === 'https' ||
+    process.env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
+    ...(maxAge ? { maxAge } : {}),
+  };
+};
+
 export const register = async (req, res, next) => {
   try {
     const { name, email, password, phone } = req.body;
@@ -40,19 +55,9 @@ export const register = async (req, res, next) => {
 
     const { access: accessCookieName, refresh: refreshCookieName } = getCookieNames(req);
 
-    res.cookie(accessCookieName, accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 1000,
-    });
+    res.cookie(accessCookieName, accessToken, getCookieOptions(req, 60 * 60 * 1000));
 
-    res.cookie(refreshCookieName, refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie(refreshCookieName, refreshToken, getCookieOptions(req, 30 * 24 * 60 * 60 * 1000));
 
     const cartSessionId = req.cookies?.maaza_cart_session || req.headers['x-cart-session-id'];
     if (cartSessionId) {
@@ -112,19 +117,17 @@ export const login = async (req, res, next) => {
 
     const { access: accessCookieName, refresh: refreshCookieName } = getCookieNames(req);
 
-    res.cookie(accessCookieName, accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      ...(rememberMe ? { maxAge: 60 * 60 * 1000 } : {}),
-    });
+    res.cookie(
+      accessCookieName,
+      accessToken,
+      getCookieOptions(req, rememberMe ? 60 * 60 * 1000 : undefined)
+    );
 
-    res.cookie(refreshCookieName, refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      ...(rememberMe ? { maxAge: 30 * 24 * 60 * 60 * 1000 } : {}),
-    });
+    res.cookie(
+      refreshCookieName,
+      refreshToken,
+      getCookieOptions(req, rememberMe ? 30 * 24 * 60 * 60 * 1000 : undefined)
+    );
 
     const cartSessionId = req.cookies?.maaza_cart_session || req.headers['x-cart-session-id'];
     if (cartSessionId) {
@@ -157,10 +160,11 @@ export const logout = async (req, res, next) => {
     }
 
     const { access: accessCookieName, refresh: refreshCookieName } = getCookieNames(req);
-    res.clearCookie(accessCookieName);
-    res.clearCookie(refreshCookieName);
-    res.clearCookie('accessToken');
-    res.clearCookie('refreshToken');
+    const clearOpts = getCookieOptions(req);
+    res.clearCookie(accessCookieName, clearOpts);
+    res.clearCookie(refreshCookieName, clearOpts);
+    res.clearCookie('accessToken', clearOpts);
+    res.clearCookie('refreshToken', clearOpts);
 
     return sendSuccess(res, STATUS_CODES.OK, 'Logged out successfully');
   } catch (error) {
@@ -227,19 +231,17 @@ export const refresh = async (req, res, next) => {
       outgoingRefreshToken = newRefreshToken;
     }
 
-    res.cookie(accessCookieName, accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      ...(rememberMe ? { maxAge: 60 * 60 * 1000 } : {}),
-    });
+    res.cookie(
+      accessCookieName,
+      accessToken,
+      getCookieOptions(req, rememberMe ? 60 * 60 * 1000 : undefined)
+    );
 
-    res.cookie(refreshCookieName, outgoingRefreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      ...(rememberMe ? { maxAge: 30 * 24 * 60 * 60 * 1000 } : {}),
-    });
+    res.cookie(
+      refreshCookieName,
+      outgoingRefreshToken,
+      getCookieOptions(req, rememberMe ? 30 * 24 * 60 * 60 * 1000 : undefined)
+    );
 
     return sendSuccess(res, STATUS_CODES.OK, 'Token refreshed successfully', {
       accessToken,
