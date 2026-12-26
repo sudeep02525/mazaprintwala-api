@@ -1,5 +1,5 @@
 import express from 'express';
-import { getPublicSettings } from '../controllers/admin.controller.js';
+import { getPublicSettings } from '../controllers/admin/adminSettings.controller.js';
 
 const router = express.Router();
 
